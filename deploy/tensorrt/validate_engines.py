@@ -10,8 +10,8 @@ if __package__ in (None, ''):
 
 import numpy as np
 
-from deploy.fps_v12plus_512.constants import load_manifest
-from deploy.fps_v12plus_512.hash_artifacts import sha256_file
+from deploy.tensorrt.constants import load_manifest
+from deploy.tensorrt.hash_artifacts import sha256_file
 
 
 # Whole-image agreement hides the failure that matters.  Background and path
@@ -115,7 +115,7 @@ def validate_one(engine_path, reference_path, channels,
                  max_spread=MAX_CLASS_SPREAD):
     import torch
 
-    from deploy.fps_v12plus_512.trt_common import (
+    from deploy.tensorrt.trt_common import (
         load_engine, setup_io, single_input_output)
 
     reference = np.load(reference_path)

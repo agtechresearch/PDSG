@@ -1,24 +1,29 @@
-# TensorRT FP16 Edge Deployment & Benchmarking
+# TensorRT FP16 Export & GPU Kernel Benchmark (`deploy/tensorrt/`)
 
-End-to-end ONNX export, TensorRT FP16 engine compilation, numerical accuracy verification, and sustained latency profiling for the ChamDog onboard computer (**NVIDIA Jetson AGX Orin 64 GB**, MAXN power mode with fixed clocks, TensorRT 10.7, FP16, batch size 1).
+Reference scripts for static ONNX export, TensorRT FP16 engine compilation, FP32-vs-FP16 logit validation, and GPU-side TensorRT latency measurement at 512 x 512 (batch size 1).
 
-## Pipeline overview
+> **Scope note:** These scripts come from the 7-model ResNet-18 / MiT-B0 TensorRT export and GPU-side chained-engine benchmark harness (`WARMUP=50`, `ITERS=100`, reporting `mean_ms`/`std_ms`/`fps` on GPU buffers for `DA3-Metric -> resize/norm -> segmentation`). The extended 600 s end-to-end host-to-host Jetson AGX Orin harness (CPU preprocessing, H2D/D2H, median/p99 latency, peak RAM, 16 aisle-split engine IoU checks, and DA-V2 Small / ZipDepth comparisons in Tables 11, 12 and A.6 of the paper) ran in the onboard Orin benchmark environment and is not bundled here.
 
-| Script | Role |
+## Files
+
+| File | Role |
 |---|---|
-| `export_models.py` | Export PyTorch checkpoints (BL, EF, SD, HD) to ONNX (512 × 512) with fixed input/output bindings and artifact manifests |
-| `build_engines.py` | Build serialized TensorRT FP16 engines (`trtexec` / TensorRT Python API) |
-| `validate_engines.py` | Verify TensorRT FP16 predictions against PyTorch FP32 reference outputs (`< 0.013 pp` Pillar IoU and `< 0.004 pp` mIoU across 16 aisle-split engines; `< 0.10 pp` Pillar IoU end-to-end with FP16 DA3-Metric) |
-| `benchmark_device.py` | Profile segmentation-engine-only and full-pipeline latency (host-memory RGB frame → host-memory class map) over a 600 s sustained run, reporting median and 99th-percentile latencies |
-| `trt_common.py`, `constants.py`, `hash_artifacts.py` | Shared TensorRT runtime wrappers, model manifest constants, and SHA-256 artifact hashing |
+| `export_models.py` | Export checkpoints listed in a manifest JSON to static 512 x 512 ONNX files with SHA-256 checksums and reference FP32 outputs |
+| `build_engines.py` | Build device-local TensorRT FP16 engines (`trtexec`) from the exported ONNX files |
+| `validate_engines.py` | Compare TensorRT FP16 engine logits and class predictions against saved PyTorch FP32 reference outputs |
+| `benchmark_device.py` | Time standalone segmentation engines and GPU-chained `DA3-Metric -> segmentation` execution (`WARMUP=50`, `ITERS=100`) |
+| `trt_common.py` | Minimal TensorRT runtime wrapper (engine loading, CUDA buffer allocation, synchronized execution) |
+| `constants.py` | Fixed 512 x 512 / 672 x 378 dimensions, default iteration counts, and manifest validation |
+| `hash_artifacts.py` | SHA-256 helper for ONNX and engine provenance |
+| `model_manifest.example.json` | Example manifest matching the 7-model schema expected by `load_manifest()` |
 
-## Full-pipeline timing scope
+## Usage
 
-The measured full pipeline covers:
-1. CPU preprocessing (resize, BGR → RGB)
-2. CPU-to-GPU transfer & GPU RGB normalization
-3. Monocular pseudo-depth inference (DA3-Metric at 672 × 378, DA-V2 Small, or ZipDepth) + resize/normalization *(EF, SD, HD only)*
-4. Segmentation TensorRT FP16 engine execution (512 × 512)
-5. Argmax and GPU-to-CPU class-map transfer
+Run from the repository root (`PYTHONPATH=.`) inside an environment with `torch`, `onnx`, `tensorrt`, and `trtexec`:
 
-See the root [README](../../README.md#edge-inference-on-jetson-agx-orin) for the full Jetson AGX Orin throughput and lightweight-MDE trade-off results.
+```bash
+python -m deploy.tensorrt.export_models --manifest deploy/tensorrt/model_manifest.example.json --seed-root <run_dir> --out-dir <out>
+python -m deploy.tensorrt.build_engines --manifest deploy/tensorrt/model_manifest.example.json --onnx-dir <out>/onnx --engine-dir <out>/engines
+python -m deploy.tensorrt.validate_engines --manifest deploy/tensorrt/model_manifest.example.json --engine-dir <out>/engines --ref-dir <out>/references
+python -m deploy.tensorrt.benchmark_device --manifest deploy/tensorrt/model_manifest.example.json --engine-dir <out>/engines --da3-engine <da3.engine>
+```

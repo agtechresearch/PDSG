@@ -13,9 +13,9 @@ if __package__ in (None, ''):
 
 import numpy as np
 
-from deploy.fps_v12plus_512.constants import (
+from deploy.tensorrt.constants import (
     DEPTH_MEAN, DEPTH_STD, ITERS, WARMUP, load_manifest)
-from deploy.fps_v12plus_512.hash_artifacts import sha256_file
+from deploy.tensorrt.hash_artifacts import sha256_file
 
 
 def normalize_depth_numpy(depth):
@@ -70,7 +70,7 @@ def main():
     import torch
     import torch.nn.functional as functional
 
-    from deploy.fps_v12plus_512.trt_common import (
+    from deploy.tensorrt.trt_common import (
         depth_output, load_engine, setup_io, single_input_output)
 
     save_dir = Path(args.save_dir)

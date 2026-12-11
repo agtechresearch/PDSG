@@ -1,5 +1,7 @@
 # Data format
 
+> **Scope note (`v1.0.0` single-split layout):** This document specifies the single-split directory layout (`train`/`valid`/`test`, 318/91/45 images, fixed `depth_mean_std`) used by `chamnet/recipes/paper.yaml` and the `v1.0.0` verification suite. The final paper (`README.md`) evaluates an aisle-based 2-fold split (Fold 1: 189/48/207; Fold 2: 147/60/237) plus a 48-frame ZED 2i cross-camera test set, where each fold can be pointed to with `--data` under this same folder convention.
+
 This package accepts **one** dataset layout. There is no option to point it at
 a different one, and it does not probe for alternatives. Read this before
 pointing `--data` at anything, because a directory tree that is nearly right

@@ -1,1 +1,1 @@
-"""Versioned v12+ 512×512 deployment benchmark package."""
+"""ONNX export and TensorRT FP16 deployment benchmark package (512x512)."""

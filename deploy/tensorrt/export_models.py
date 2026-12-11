@@ -1,4 +1,4 @@
-"""Export the six v12+ seed-31 segmentation models to static ONNX."""
+"""Export segmentation checkpoints (512x512) to static ONNX files."""
 
 import argparse
 from contextlib import contextmanager
@@ -12,8 +12,8 @@ if __package__ in (None, ''):
 
 import numpy as np
 
-from deploy.fps_v12plus_512.constants import SEG_H, SEG_W, load_manifest
-from deploy.fps_v12plus_512.hash_artifacts import sha256_file
+from deploy.tensorrt.constants import SEG_H, SEG_W, load_manifest
+from deploy.tensorrt.hash_artifacts import sha256_file
 
 
 @contextmanager

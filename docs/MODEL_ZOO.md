@@ -1,5 +1,7 @@
 # Model zoo
 
+> **Scope note (`v1.0.0` archived checkpoints):** The two checkpoints and metrics below belong to the initial `v1.0.0` single-split baseline (318/91/45 images, representative seed 37). They are distinct from the final paper's aisle-based 2-fold × 10-seed results in the root [`README.md`](../README.md) (Table 3; qualitative figures use Fold 1 seed 36 and Fold 2 seed 33).
+
 Two checkpoints are attached to the [`v1.0.0`
 release](https://github.com/elasmobranches/PDSG/releases/tag/v1.0.0). Verify the
 SHA-256 below against what you download — the checksums are of the bytes as they

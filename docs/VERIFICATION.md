@@ -1,5 +1,7 @@
 # Verification
 
+> **Scope note (`v1.0.0` archived verification):** The three verification layers and recorded metrics below validate the `v1.0.0` single-split release (36 arm × backbone configs, 318/91/45 images, representative seed 37). They are preserved as an audit record of port fidelity and do not correspond to the final paper's aisle-based 2-fold × 10-seed tables in the root [`README.md`](../README.md).
+
 The greenhouse dataset and the trained checkpoints behind the published
 numbers are not distributed with this repository — they live on a private
 training server. So the question this document exists to answer is the one an

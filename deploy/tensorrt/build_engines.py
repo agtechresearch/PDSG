@@ -1,4 +1,4 @@
-"""Build device-local TensorRT FP16 engines from the six portable ONNX files."""
+"""Build device-local TensorRT FP16 engines from portable ONNX files."""
 
 import argparse
 import json
@@ -9,8 +9,8 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from deploy.fps_v12plus_512.constants import load_manifest
-from deploy.fps_v12plus_512.hash_artifacts import sha256_file
+from deploy.tensorrt.constants import load_manifest
+from deploy.tensorrt.hash_artifacts import sha256_file
 
 
 def build_engine(onnx_path, engine_path, workspace_gb):

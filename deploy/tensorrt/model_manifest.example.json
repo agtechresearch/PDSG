@@ -1,0 +1,72 @@
+{
+  "bl_resnet18": {
+    "backbone": "ResNet-18",
+    "fusion": "BL",
+    "run_dir": "chamnet_baseline_resnet18",
+    "checkpoint": "best_mIoU_iter_1620.pth",
+    "config_glob": "*/vis_data/config.py",
+    "input_channels": 3,
+    "onnx_name": "bl_resnet18.onnx",
+    "engine_name": "bl_resnet18.engine"
+  },
+  "ef_resnet18": {
+    "backbone": "ResNet-18",
+    "fusion": "EF",
+    "run_dir": "chamnet_proposed_resnet18",
+    "checkpoint": "best_mIoU_iter_2420.pth",
+    "config_glob": "*/vis_data/config.py",
+    "input_channels": 4,
+    "onnx_name": "ef_resnet18.onnx",
+    "engine_name": "ef_resnet18.engine"
+  },
+  "sd_resnet18": {
+    "backbone": "ResNet-18",
+    "fusion": "SD",
+    "run_dir": "chamnet_dual_resnet18",
+    "checkpoint": "best_mIoU_iter_1880.pth",
+    "config_glob": "*/vis_data/config.py",
+    "input_channels": 4,
+    "onnx_name": "sd_resnet18.onnx",
+    "engine_name": "sd_resnet18.engine"
+  },
+  "hd_resnet18": {
+    "backbone": "ResNet-18",
+    "fusion": "HD",
+    "run_dir": "chamnet_dual_plus_resnet18",
+    "checkpoint": "best_mIoU_iter_1980.pth",
+    "config_glob": "*/vis_data/config.py",
+    "input_channels": 4,
+    "onnx_name": "hd_resnet18.onnx",
+    "engine_name": "hd_resnet18.engine"
+  },
+  "ef_mit_b0": {
+    "backbone": "MiT-B0",
+    "fusion": "EF",
+    "run_dir": "chamnet_proposed_mit_b0",
+    "checkpoint": "best_mIoU_iter_1640.pth",
+    "config_glob": "*/vis_data/config.py",
+    "input_channels": 4,
+    "onnx_name": "ef_mit_b0.onnx",
+    "engine_name": "ef_mit_b0.engine"
+  },
+  "sd_mit_b0": {
+    "backbone": "MiT-B0",
+    "fusion": "SD",
+    "run_dir": "chamnet_dual_mit_b0",
+    "checkpoint": "best_mIoU_iter_1780.pth",
+    "config_glob": "*/vis_data/config.py",
+    "input_channels": 4,
+    "onnx_name": "sd_mit_b0.onnx",
+    "engine_name": "sd_mit_b0.engine"
+  },
+  "hd_mit_b0": {
+    "backbone": "MiT-B0",
+    "fusion": "HD",
+    "run_dir": "chamnet_dual_plus_mit_b0",
+    "checkpoint": "best_mIoU_iter_880.pth",
+    "config_glob": "*/vis_data/config.py",
+    "input_channels": 4,
+    "onnx_name": "hd_mit_b0.onnx",
+    "engine_name": "hd_mit_b0.engine"
+  }
+}

@@ -1,5 +1,7 @@
 # verification/
 
+> **Scope note (`v1.0.0` archived artifacts):** The CSVs and notes in this directory record checkpoint replay and retrain checks for the `v1.0.0` single-split baseline (36 combinations, 318/91/45 split, seed 37). Numbers here differ from the final paper's aisle-based 2-fold × 10-seed tables in the root [`README.md`](../README.md).
+
 ## What this is
 
 `tools/replay.py` loads a set of previously-trained checkpoints into models

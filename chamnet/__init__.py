@@ -1,7 +1,7 @@
 """ChamNet — RGB-D fusion for greenhouse semantic segmentation."""
 from contextlib import contextmanager
 
-__version__ = '1.0.0'
+__version__ = '2.0.0'
 
 _REGISTERED = False
 

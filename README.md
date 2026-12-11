@@ -19,6 +19,16 @@ This repository evaluates monocular depth estimation (MDE) as an auxiliary geome
 
 Across 4 compact backbones and 3 fusion strategies (aisle-based 2-fold split, 10 seeds per fold), pseudo-depth improved **Pillar IoU** in all 12 fusion models by **+1.06 to +5.88 pp** (mean **+3.39 pp**; Pillar Boundary IoU up to **+10.26 pp**), while overall mIoU changed by −0.01 to +1.83 pp. Ten attribution controls and comparisons with **ESANet-adapted** and **CMX-adapted** indicate that the gain comes from image-aligned relative depth rather than added encoder capacity or a specific gating block. On 48 frames from an unseen **ZED 2i** camera on ChamDog, all 12 models improved Pillar IoU by **+3.96 to +12.99 pp** (mean **+8.16 pp**). End-to-end **TensorRT 10.7 FP16** profiling on the Jetson AGX Orin shows that depth generation (DA3-Metric, ~54.6 ms) accounts for ~84% of latency (**14.73–15.75 FPS** vs **169–199 FPS** RGB-only); lighter MDEs (**DA-V2 Small**, **ZipDepth**) raise full-pipeline speed **2.7–6.6×** (**36–93 FPS**) while retaining **35–56%** of the Pillar gain.
 
+### Repository Scope
+
+| Component | Status in this repo | Notes |
+|---|---|---|
+| Core `chamnet` package (BL, EF, SD, HD + CMF, 4 backbones) | **Included & tested** | Standalone package on unmodified `mmsegmentation` 1.2.2 (`chamnet smoke`, `pytest`) |
+| Built-in controls (`nogate`, `rgb`, `shuffled`, legacy `bigate`) | **Included & tested** | 36-combination grid verified against `v1.0.0` configs (`tests/fixtures/paper/`) |
+| ONNX export & TensorRT FP16 GPU benchmark harness | **Included** (`deploy/tensorrt/`) | Static 512 × 512 ONNX export, `trtexec` FP16 build, logit check, GPU kernel timing |
+| `v1.0.0` verification & ResNet-18 seed-37 checkpoints | **Archived** (`docs/`, `verification/`) | Single-split baseline (318/91/45, seed 37); see top notice in `docs/MODEL_ZOO.md` |
+| Extended R2 paper experiments | **Paper results only** | 2-fold aisle split, 7 additional Table 6 controls, ESANet/CMX, Boundary IoU, ZED 2i, Orin 600 s host-to-host & DA-V2 Small / ZipDepth runs (conducted in the private research fork) |
+
 ---
 
 ## Architecture & Methods
@@ -109,7 +119,7 @@ Measured on **NVIDIA Jetson AGX Orin 64 GB** (MAXN, fixed clocks, **TensorRT 10.
 | | DA-V2 Small | 24.8 M | 672 × 378 | +2.69 [0.58, 4.79] | 52.47 | 3.9× |
 | | ZipDepth | 6.1 M | 672 × 384 | +3.09 [1.09, 6.06] | **74.71** | **5.5×** |
 
-TensorRT FP16 accuracy drift vs PyTorch FP32 was `< 0.013 pp` Pillar IoU and `< 0.004 pp` mIoU across 16 aisle-split segmentation engines (`deploy/tensorrt/`).
+TensorRT FP16 accuracy drift vs PyTorch FP32 was `< 0.013 pp` Pillar IoU and `< 0.004 pp` mIoU across 16 aisle-split segmentation engines. Reference ONNX export, TensorRT FP16 engine-build, logit-validation, and GPU-side timing scripts are provided in [`deploy/tensorrt/`](deploy/tensorrt/README.md).
 
 ---
 
@@ -149,7 +159,7 @@ chamnet test   --method hd --backbone resnet18 --data <root> --checkpoint <file>
 chamnet sweep  --methods bl,hd --backbones resnet18 --seeds 31-40 --data <root> --out runs/sweep
 ```
 
-In the CLI, `--ablation` selects the built-in controls (`nogate` for without gate, `rgb` for RGB image, `shuffled` for shuffled depth). See `docs/DATA_FORMAT.md` for dataset layout details and `deploy/tensorrt/README.md` for ONNX/TensorRT FP16 edge deployment.
+In the CLI, `--ablation` selects the built-in controls (`nogate` for without gate, `rgb` for RGB image, `shuffled` for shuffled depth, plus legacy `bigate` retained for `v1.0.0` config-equivalence tests). Note that `chamnet/recipes/paper.yaml` and `docs/DATA_FORMAT.md` correspond to the `v1.0.0` single-split training layout (318/91/45). See [`docs/DATA_FORMAT.md`](docs/DATA_FORMAT.md) and [`deploy/tensorrt/README.md`](deploy/tensorrt/README.md) for details.
 
 ---
 
@@ -172,6 +182,8 @@ tools/                       replay.py, retrain_verify.py, select_seed.py
 tests/                       Unit, config-equivalence, smoke, and language-policy pytest suite
 verification/                Recorded verification artifacts for v1.0.0
 ```
+
+All prose written for this release is English; Korean comments remain only in nine verbatim-ported modules (`tests/test_language_policy.py` enforces both rules). Every directory includes its own `README.md`.
 
 ---
 
