@@ -1,204 +1,175 @@
-# ChamNet — RGB-D fusion for greenhouse semantic segmentation
+# PDSG: Monocular Pseudo-Depth for Greenhouse Scene Segmentation
 
-Eight-class semantic segmentation of a Korean melon (chamoe) greenhouse.
-The input is RGB plus a monocular depth estimate.
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.9-EE4C2C)](https://pytorch.org/)
+[![TensorRT](https://img.shields.io/badge/TensorRT-10.7%20FP16-76B900)](https://developer.nvidia.com/tensorrt)
+[![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
 
-There are four ways of using the depth channel and five control arms that test
-what the depth actually contributes. Each runs on four backbone families. It is
-built on `mmsegmentation` 1.2.2, unmodified.
+Code and edge-deployment benchmarks for:
 
-## Dataset availability
+> **Monocular pseudo-depth as a class-selective cue for greenhouse scene segmentation on an edge device**  
+> *Information Processing in Agriculture* (Revision 2)
 
-The greenhouse dataset is not published. Access is possible for research use —
-please contact shinds@sju.ac.kr with a short note on the intended use.
+<p align="center">
+  <img src="docs/assets/fig_setup.jpg" width="95%" alt="ChamDog quadruped robot and vertical-cultivation Korean melon greenhouse setup"/>
+</p>
 
-Two trained checkpoints *are* published, in the
-[`v1.0.0` release](https://github.com/elasmobranches/PDSG/releases/tag/v1.0.0):
-the ResNet-18 baseline and its RGB-D counterpart. `docs/MODEL_ZOO.md` has their
-checksums and what they score.
+## Overview
 
-Two things work without the data. `chamnet smoke` builds a synthetic dataset in
-the documented layout and runs it through the real pipeline. `pytest
-tests/test_matches_paper.py` compares the config this package emits against the
-merged config each of the 36 published runs was trained from.
+This repository evaluates monocular depth estimation (MDE) as an auxiliary geometric input for 8-class semantic segmentation in a vertical-cultivation Korean melon (chamoe) greenhouse, targeting onboard perception for a quadruped robot (**ChamDog**, NVIDIA Jetson AGX Orin 64 GB).
 
-The checks that needed the data were run by the authors. Their output is in
-`verification/`, and `docs/VERIFICATION.md` explains it.
+Across 4 compact backbones and 3 fusion strategies (aisle-based 2-fold split, 10 seeds per fold), pseudo-depth improved **Pillar IoU** in all 12 fusion models by **+1.06 to +5.88 pp** (mean **+3.39 pp**; Boundary IoU up to **+10.26 pp**), while overall mIoU changed by −0.01 to +1.83 pp. Ten attribution controls and comparisons with ESANet-adapted and CMX-adapted indicate that the gain comes from image-aligned relative depth rather than extra encoder capacity or a specific gating block. On 48 frames from an unseen **ZED 2i** camera on ChamDog, all 12 models improved Pillar IoU by **+3.96 to +12.99 pp** (mean **+8.16 pp**). End-to-end **TensorRT 10.7 FP16** profiling on the Jetson AGX Orin shows that depth generation (DA3-Metric, ~54.6 ms) accounts for ~84% of latency (**14.73–15.75 FPS** vs **169–199 FPS** RGB-only); lighter MDEs (**DA-V2 Small**, **ZipDepth**) raise full-pipeline speed **2.7–6.6×** (**36–93 FPS**) while retaining **35–56%** of the Pillar gain.
 
-## Environment
+---
 
-`mmcv` 2.1.0 is the awkward dependency. No prebuilt wheel exists for the torch
-build these results came from, so it has to be compiled. That is why a
-`Dockerfile` ships:
+## Architecture & Methods
+
+Implemented as a Python package (`chamnet`) on top of an unmodified `mmsegmentation` 1.2.2, supporting 4 backbone–decoder families (`ResNet-18 + UPerHead`, `MiT-B0 + SegFormerHead`, `MSCAN-T + LightHamHead`, `ConvNeXt-Atto + UPerHead`) and 4 fusion strategies:
+
+<p align="center">
+  <img src="docs/assets/fig_architecture.png" width="92%" alt="Pseudo-depth fusion architectures: EF, SD, HD and CrossModalFusion"/>
+</p>
+
+| ID | Input | Description |
+|---|---|---|
+| **BL** | RGB (3ch) | RGB-only baseline. |
+| **EF** | RGB + D (4ch) | Early fusion: stem convolution widened to 4 channels, 4th channel initialized from the mean of pretrained RGB weights (+288 to +1,568 params). |
+| **SD** | RGB + D (4ch) | Shallow dual-stream: 4-stage depthwise-separable depth encoder fused into each RGB stage via `CrossModalFusion` (channel-gated residual addition). |
+| **HD** | RGB + D (4ch) | Heavy dual-stream: full 1-channel pretrained second backbone fused via `CrossModalFusion` at all 4 stages. |
+
+**Controls included in `chamnet`:** `nogate` (removes channel gating), `bigate` (bidirectional multiplicative gating), `rgb` (3-channel RGB fed to the depth encoder to control for capacity), and `shuffled` (per-image spatial permutation of depth across train/val/test).
+
+---
+
+## Key Results (Final Aisle-Split 2-Fold × 10-Seed Evaluation)
+
+### 1. Test-Aisle Segmentation Performance (Table 3)
+
+Two-fold mean over 10 training seeds per fold, with 95% paired cluster bootstrap CIs (pp over BL):
+
+| Backbone | Strategy | Params (M) | Pillar IoU | Pillar Boundary IoU | mIoU |
+|---|---|---:|---:|---:|---:|
+| **ResNet-18** | BL | 13.73 | 77.47% | 48.08% | 82.32% |
+| | EF | 13.73 | +2.57 [1.60, 3.51] | +4.42 [2.88, 5.69] | +0.57 [0.27, 0.83] |
+| | SD | 14.52 | +3.56 [2.12, 4.96] | +5.28 [3.26, 7.08] | +1.13 [0.66, 1.74] |
+| | HD | 25.54 | +3.33 [1.46, 5.00] | +6.31 [4.36, 7.84] | +1.33 [0.59, 2.28] |
+| **MiT-B0** | BL | 3.72 | 74.25% | 42.10% | 81.49% |
+| | EF | 3.72 | +4.58 [2.82, 7.36] | +6.75 [5.22, 8.53] | +0.79 [0.44, 1.22] |
+| | SD | 3.94 | +3.90 [1.10, 6.63] | +5.45 [3.73, 7.33] | +0.92 [0.26, 1.78] |
+| | HD | 7.20 | **+5.88** [3.75, 8.83] | **+10.26** [8.40, 12.12] | **+1.83** [1.14, 2.86] |
+| **MSCAN-T** | BL | 4.24 | 78.60% | 48.48% | 83.07% |
+| | EF | 4.24 | +1.06 [0.13, 2.03] | +1.80 [0.19, 3.56] | −0.01 [−0.41, 0.42] |
+| | SD | 4.46 | +1.82 [0.70, 2.84] | +2.38 [0.82, 3.93] | +0.17 [−0.41, 0.92] |
+| | HD | 8.31 | +2.74 [1.16, 3.95] | +6.63 [4.98, 8.21] | +0.62 [−0.02, 1.21] |
+| **ConvNeXt-Atto** | BL | 11.01 | 77.47% | 48.14% | 82.76% |
+| | EF | 11.01 | +3.15 [2.23, 4.33] | +4.69 [3.27, 6.31] | +0.66 [0.33, 1.03] |
+| | SD | 11.32 | +3.81 [2.14, 5.76] | +6.45 [4.54, 8.65] | +0.70 [0.16, 1.38] |
+| | HD | 14.62 | +4.24 [3.17, 6.12] | +7.59 [6.05, 9.37] | +1.06 [0.53, 1.70] |
+
+### 2. Attribution Controls & Published Designs (Tables 6 & 7)
+
+Pillar IoU gain over BL (pp) on ResNet-18 and MiT-B0:
+
+| Condition (HD unless noted) | ResNet-18 (Δ over BL) | MiT-B0 (Δ over BL) | Finding |
+|---|---:|---:|---|
+| **Pseudo-depth (DA3-Metric, HD)** | **+3.33** [1.46, 5.00] | **+5.88** [3.75, 8.83] | Reference dual-stream fusion |
+| RGB image / Grayscale RGB | +0.04 / −0.76 | +0.33 / +0.23 | Capacity & brightness alone do not help |
+| Shuffled depth / Another image's depth | −0.31 / −1.35 | +0.58 / −1.94 | Spatial alignment is required |
+| Depth edges / Smoothed depth | +1.76 / +2.50 | +3.08 / +3.35 | Partial recovery |
+| **Depth rank (ordinal only)** | **+3.21** [1.59, 4.82] | **+5.70** [4.21, 7.84] | Relative depth order captures ~97% of the gain |
+| Without gate (`nogate`) | +3.45 [1.62, 5.21] | +5.95 [3.98, 9.15] | Gain does not hinge on the gating block |
+| **ESANet-adapted** / **CMX-adapted** | +3.35 (vs HD: +0.02) | +5.92 (vs HD: +0.05) | Matches published RGB-D fusion designs |
+
+### 3. Cross-Camera Transfer on the Robot (ZED 2i, Table 10)
+
+| Backbone | BL Pillar IoU (%) | EF (Δ pp) | SD (Δ pp) | HD (Δ pp) |
+|---|---:|---:|---:|---:|
+| ResNet-18 | 54.10 | +5.78 [3.66, 8.82] | +7.19 [4.96, 9.94] | +9.52 [7.31, 12.72] |
+| MiT-B0 | 54.38 | +12.99 [6.20, 17.69] | +9.26 [3.03, 13.93] | +12.83 [6.25, 17.51] |
+| MSCAN-T | 55.52 | +5.87 [3.61, 8.48] | +3.96 [0.19, 7.80] | +4.78 [1.53, 8.63] |
+| ConvNeXt-Atto | 54.49 | +8.87 [7.05, 11.00] | +10.04 [7.17, 12.32] | +6.87 [3.73, 11.13] |
+
+### 4. Edge Inference on Jetson AGX Orin (Tables 11, 12 & A.6)
+
+Measured on **NVIDIA Jetson AGX Orin 64 GB** (MAXN, fixed clocks, **TensorRT 10.7 FP16**, batch size 1, 600 s sustained run). On ChamDog's unit (Table 11), BL ran at **169–199 FPS** and DA3-Metric fusion pipelines at **14.73–15.75 FPS** (DA3-Metric alone: 54.45–54.74 ms). Comparing lighter MDEs on a separate Orin unit with DA3-Metric re-measured as the reference (Table 12):
+
+| Backbone | MDE Generator | MDE Params | MDE Input | Pillar IoU (Δ over BL) | Full Pipeline (FPS) | Speedup |
+|---|---|---:|---|---:|---:|---:|
+| **ResNet-18 HD** | DA3-Metric | 334 M | 672 × 378 | +3.33 [1.46, 5.00] | 14.11 | 1.0× |
+| | DA-V2 Small | 24.8 M | 924 × 518 | +1.65 [0.25, 2.40] | 39.84 | 2.8× |
+| | DA-V2 Small | 24.8 M | 672 × 378 | +1.17 [−0.04, 1.96] | 60.67 | 4.3× |
+| | ZipDepth | 6.1 M | 672 × 384 | +1.35 [−0.14, 3.11] | **92.64** | **6.6×** |
+| **MiT-B0 HD** | DA3-Metric | 334 M | 672 × 378 | +5.88 [3.75, 8.83] | 13.55 | 1.0× |
+| | DA-V2 Small | 24.8 M | 924 × 518 | +3.29 [1.46, 4.84] | 36.04 | 2.7× |
+| | DA-V2 Small | 24.8 M | 672 × 378 | +2.69 [0.58, 4.79] | 52.47 | 3.9× |
+| | ZipDepth | 6.1 M | 672 × 384 | +3.09 [1.09, 6.06] | **74.71** | **5.5×** |
+
+TensorRT FP16 conversion accuracy drift vs PyTorch FP32 was `< 0.013 pp` Pillar IoU and `< 0.004 pp` mIoU across 16 aisle-split segmentation engines (`deploy/tensorrt/`).
+
+---
+
+## Qualitative Results
+
+**Held-out test aisles (ResNet-18 BL vs HD):**
+<p align="center">
+  <img src="docs/assets/fig_qualitative_test.jpg" width="95%" alt="Qualitative comparison on held-out test aisles"/>
+</p>
+
+**On-robot ZED 2i cross-camera test set (ResNet-18 BL vs HD):**
+<p align="center">
+  <img src="docs/assets/fig_robot_camera.jpg" width="95%" alt="Qualitative comparison on ZED 2i robot camera"/>
+</p>
+
+---
+
+## Quick Start & Docker
+
+A `Dockerfile` based on `nvcr.io/nvidia/pytorch:25.09-py3` (Python 3.12, PyTorch 2.9, `mmcv 2.1.0` compiled from source, unmodified `mmsegmentation 1.2.2`) is provided for reproducible execution:
 
 ```bash
-docker build -t chamnet .
-# narrow the CUDA build to your own card to cut the compile time proportionally
 docker build -t chamnet --build-arg TORCH_CUDA_ARCH_LIST=8.6 --build-arg MAX_JOBS=16 .
-docker run --gpus all -it -v "$PWD:/workspace" chamnet
-```
-
-It starts from the public `nvcr.io/nvidia/pytorch:25.09-py3` and installs
-`mmsegmentation` as an ordinary package. `mmcv` is compiled in a layer *before*
-the source is copied in. Editing the package therefore rebuilds in about a
-second.
-
-A full build takes roughly twelve minutes at `MAX_JOBS=16` on a 32-core host and
-comes to 29.9 GB. The suite passes inside it. Check that rather than believe it:
-
-```bash
 docker run --rm -w /opt/chamnet chamnet python -m pytest tests -q
 ```
 
-Pinned versions, which are the ones the reported numbers came from:
-
-| | |
-|---|---|
-| Python | 3.12.3 |
-| torch | 2.9.0a0+nv25.09 (NGC 25.09) |
-| mmcv | 2.1.0, from source with `MMCV_WITH_OPS=1 FORCE_CUDA=1` |
-| mmengine | 0.10.7 |
-| mmsegmentation | 1.2.2, from PyPI, unmodified |
-| timm | 1.0.19 |
-| albumentations | 2.0.8 |
-
-Without Docker: build `mmcv` from source, then `pip install -e '.[test]'`. The
-test extra is not optional if you want `chamnet smoke`, which shells out to
-`pytest`.
-
-## Quick start
+CLI usage (works without the private dataset via `chamnet smoke`, which generates synthetic data in the documented layout):
 
 ```bash
-chamnet smoke                                    # synthetic data through the real pipeline
-chamnet list                                     # every valid method × ablation combination
+chamnet smoke                                    # end-to-end synthetic pipeline check
+chamnet list                                     # list all method x backbone x ablation combinations
 chamnet export-config --method hd --backbone resnet18 -o hd.py
 chamnet train  --method hd --backbone resnet18 --data <root> --out runs/hd
 chamnet test   --method hd --backbone resnet18 --data <root> --checkpoint <file>
-chamnet sweep  --methods bl,hd --backbones resnet18 --seeds 31-40 \
-               --data <root> --out runs/sweep
+chamnet sweep  --methods bl,hd --backbones resnet18 --seeds 31-40 --data <root> --out runs/sweep
 ```
 
-Use `chamnet sweep` for anything long. It trains, picks the best checkpoint and
-scores both splits. Each run's metrics are written before the run is marked
-done, and the results CSV is rebuilt atomically. A crash five runs in loses no
-finished row, and a rerun resumes instead of restarting.
+See `docs/DATA_FORMAT.md` for dataset layout details and `deploy/tensorrt/README.md` for ONNX/TensorRT FP16 edge deployment.
 
-Read `docs/DATA_FORMAT.md` before pointing `--data` anywhere. The package accepts
-exactly one layout. A nearly-right tree fails partway into a run rather than at
-startup.
+---
 
-`chamnet test` loads a checkpoint. Loading an mmengine checkpoint executes
-pickled code, so load only ones you trust.
+## Repository Map
 
-## The methods
-
-Every method shares one recipe: 512×512, batch 16, AdamW, up to 3760 iterations
-with early stopping on validation mIoU, and per-class-weighted cross-entropy plus
-Dice. They differ only in how the depth channel reaches the network. The recipe
-is `chamnet/recipes/paper.yaml`.
-
-| id | input | how depth is used |
-|---|---|---|
-| **BL** | RGB | Not at all. The baseline everything is measured against. |
-| **EF** | RGB + D | Early fusion. One encoder, with its stem convolution widened to four input channels. The fourth is initialised from the mean of the pretrained RGB filters. No extra module — 288 to 1568 extra parameters, depending on the backbone. |
-| **SD** | RGB + D | A shallow second encoder of four depthwise-separable stages. It feeds a gate at each stage of the RGB backbone. |
-| **HD** | RGB + D | A *full* second backbone on the single-channel depth, feeding the same gate. It starts from the same pretrained RGB checkpoint, with the first convolution averaged across its input channels. |
-
-On the command line those four are lowercase — `--method hd`.
-
-**SD** and **HD** fuse through `CrossModalFusion`. The depth feature is projected
-1×1 and scaled by a per-channel sigmoid gate computed from its pooled context.
-The result is *added* to the RGB feature. Nothing flows the other way.
-
-The campaign called these arms `baseline`, `proposed`, `dual` and `dual_plus`.
-Those are its directory names and the `flow` column of its metrics files.
-`chamnet/config/combos.py` maps one naming to the other.
-
-### The control arms
-
-Each removes one thing and leaves the rest, so a difference can be attributed.
-
-| arm | what it removes | what a difference tells you |
-|---|---|---|
-| **HD** + `nogate` | The gate. The depth projection is added at full strength. | Whether the *gating* does anything, as opposed to the extra depth features. |
-| **HD** + `bigate` | `CrossModalFusion`, replaced by a bidirectional multiplicative gate in the same skeleton. | Whether this gate design matters, or gating in general. |
-| **HD** + `rgb` | The depth. The depth-slot encoder is rebuilt for three channels and fed the RGB image. | How much of **HD**'s gain is depth, and how much is a second encoder's capacity. |
-| **HD** + `shuffled` | Depth's spatial arrangement. Pixels are permuted per sample, in train, validation and test alike. | Whether depth contributes geometry, or only its per-image statistics. |
-| **EF** + `shuffled` | The same, on early fusion. | The same question, on the arm whose only depth machinery is one wider convolution. |
-
-`shuffled` applies to all three splits deliberately. The arm claims that depth's
-value is its arrangement. Testing that claim means selecting and scoring a model
-that never sees arranged depth.
-
-## Recorded results
-
-Means and standard deviations over ten training seeds (31-40) on the test split,
-read from the recorded per-run metrics. These are not reproducible from this
-repository. The paper is the reference for the published figures and for any
-claim about them.
-
-**Test mIoU**
-
-| | resnet18 | mit_b0 | segnext_t | convnext_atto |
-|---|---|---|---|---|
-| **BL** | 80.59 ± 0.55 | 79.05 ± 0.42 | 80.18 ± 0.52 | 79.88 ± 0.51 |
-| **EF** | 80.85 ± 0.80 | 79.44 ± 0.71 | 81.03 ± 0.25 | 81.01 ± 0.40 |
-| **SD** | 81.19 ± 0.54 | 79.80 ± 0.67 | 80.27 ± 0.48 | 80.69 ± 0.54 |
-| **HD** | 81.66 ± 0.60 | 80.12 ± 0.29 | 80.56 ± 0.56 | 81.13 ± 0.43 |
-
-**Test Pillar IoU.** Pillar is the class the comparison is about. It is thin,
-vertical and small in area, and it is where depth should help most.
-
-| | resnet18 | mit_b0 | segnext_t | convnext_atto |
-|---|---|---|---|---|
-| **BL** | 79.87 ± 0.87 | 75.08 ± 1.54 | 77.30 ± 1.14 | 78.01 ± 1.27 |
-| **EF** | 82.39 ± 0.72 | 78.88 ± 1.26 | 81.09 ± 0.86 | 82.77 ± 0.54 |
-| **SD** | 83.51 ± 0.69 | 79.03 ± 1.93 | 80.71 ± 0.81 | 82.62 ± 1.37 |
-| **HD** | 83.09 ± 1.09 | 78.44 ± 1.03 | 80.55 ± 1.50 | 82.48 ± 1.39 |
-
-## Repository map
-
-```
+```text
 chamnet/
-  cli.py                     chamnet train|test|sweep|export-config|smoke|list
-  config/                    builder, per-backbone facts, the combination table, recipe schema
-  recipes/paper.yaml         the published recipe. quick.yaml is a fast stand-in.
+  cli.py                     CLI entry point (train | test | sweep | export-config | smoke | list)
+  config/                    Config builder, backbone specs, combination matrix, recipe schema
   models/
-    fusion.py                CrossModalFusion, BiGateGating, the depth branch
-    backbones/               sd, hd and their controls, per backbone family; early_fusion.py
-    depth_pretrain.py        loading an RGB checkpoint into a depth encoder
-    data_preprocessor.py     a corrected copy of upstream's; see its docstring
-  datasets/                  the 8-class dataset and the depth/augmentation transforms
-  sweep.py                   resumable multi-run training
-  checkpoint.py              the narrow unpickler mmengine checkpoints need
-docs/                        DATA_FORMAT, MODEL_ZOO, VERIFICATION
+    fusion.py                CrossModalFusion, BiGateGating, shallow DepthBranch
+    backbones/               Early fusion, SD, HD and control variants (ResNet-18, MiT-B0, MSCAN-T, ConvNeXt-Atto)
+    depth_pretrain.py        1-channel stem weight averaging from ImageNet RGB checkpoints
+    data_preprocessor.py     4-channel BGR->RGB fix over upstream SegDataPreProcessor
+  datasets/                  8-class greenhouse dataset & depth/augmentation transforms
+  sweep.py                   Crash-resumable multi-seed training & atomic CSV aggregation
+deploy/tensorrt/             ONNX export, TensorRT FP16 engine build, FP32-vs-FP16 validation & Jetson benchmarking
+docs/                        DATA_FORMAT, MODEL_ZOO, VERIFICATION, and paper figures (docs/assets/)
 tools/                       replay.py, retrain_verify.py, select_seed.py
-verification/                the artifacts, and a README explaining every unmatched row
-tests/fixtures/paper/        the 36 merged configs the published runs used
+tests/                       Unit, config-equivalence, smoke, and language-policy pytest suite
+verification/                Recorded verification artifacts for v1.0.0
 ```
 
-`pytest` runs the whole suite. `pytest -m "not network"` leaves out the tests
-that download pretrained checkpoints. Those stay in the default run on purpose.
-Observing that pretrained weights actually landed in a depth encoder requires
-having the weights.
+---
 
-This release's own prose is English. Korean remains in nine modules whose class
-bodies were ported byte-for-byte from the research repository. Editing it would
-give up the property those bodies exist to have.
-`tests/test_language_policy.py` enforces both halves.
+## Dataset, Checkpoints & License
 
-## Licence and citation
-
-Apache License 2.0. The full text is in `LICENSE`, and `NOTICE` records what this
-package derives from.
-
-Parts come from OpenMMLab code, which is also Apache-2.0.
-`chamnet/models/data_preprocessor.py` is a modified copy of MMSegmentation's own
-and keeps its copyright notice. So does `chamnet/datasets/dataset.py`. The
-backbones, the metric and the transforms subclass MMSegmentation's and MMCV's.
-
-The pretrained ImageNet weights these runs start from come from OpenMMLab and
-`timm` under their own terms. They are not redistributed here.
-
-The paper these numbers belong to is in preparation; the citation goes here when
-it exists.
+- **Dataset:** The greenhouse dataset is available upon reasonable request for research use (contact `shinds@sju.ac.kr`).
+- **Checkpoints:** Representative ResNet-18 BL and HD checkpoints from the initial release are attached to [`v1.0.0`](https://github.com/elasmobranches/PDSG/releases/tag/v1.0.0) (see `docs/MODEL_ZOO.md`).
+- **License:** Apache License 2.0 (`LICENSE`, `NOTICE`).
