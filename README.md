@@ -56,12 +56,12 @@ Implemented as a Python package (`chamnet`) on top of an unmodified `mmsegmentat
 
 Point estimates averaged over 2 folds × 10 seeds per fold (Pillar Boundary IoU uses a strict 0.5% image-diagonal band):
 
-| Backbone | BL Pillar IoU | Test-Aisle Pillar Δ (HD) | Test-Aisle Boundary Δ (HD) | Test-Aisle mIoU Δ (HD) | ZED 2i Pillar Δ (Best) |
+| Backbone | BL Pillar IoU | Test-Aisle Pillar Δ (HD) | Test-Aisle Boundary Δ (HD) | Test-Aisle mIoU Δ (HD) | ZED 2i Pillar Δ (HD) |
 |---|---:|---:|---:|---:|---:|
-| **ResNet-18** | 77.47% | +3.33 pp | +6.31 pp | +1.33 pp | +9.52 pp (HD) |
-| **MiT-B0** | 74.25% | **+5.88 pp** | **+10.26 pp** | **+1.83 pp** | **+12.99 pp** (EF) |
-| **MSCAN-T** | 78.60% | +2.74 pp | +6.63 pp | +0.62 pp | +5.87 pp (EF) |
-| **ConvNeXt-Atto** | 77.47% | +4.24 pp | +7.59 pp | +1.06 pp | +10.04 pp (SD) |
+| **ResNet-18** | 77.47% | +3.33 pp | +6.31 pp | +1.33 pp | +9.52 pp |
+| **MiT-B0** | 74.25% | **+5.88 pp** | **+10.26 pp** | **+1.83 pp** | **+12.83 pp** |
+| **MSCAN-T** | 78.60% | +2.74 pp | +6.63 pp | +0.62 pp | +4.78 pp |
+| **ConvNeXt-Atto** | 77.47% | +4.24 pp | +7.59 pp | +1.06 pp | +6.87 pp |
 
 **Attribution (ResNet-18 / MiT-B0):** Placebo controls (`RGB image`, `Grayscale RGB`, `Shuffled depth`, `Depth of another image`) yielded **−1.94 to +0.58 pp**, whereas ordinal **`Depth rank`** alone retained **~97%** of the HD gain (**+3.21 / +5.70 pp**). Removing the CMF gate (`+3.45 / +5.95 pp`) or replacing CMF with **`ESANet-adapted`** (`+3.35 pp`) / **`CMX-adapted`** (`+5.92 pp`) differed from HD by **≤ 0.05 pp**.
 
