@@ -1,51 +1,50 @@
-# PDSG: Monocular Pseudo-Depth for Greenhouse Scene Segmentation
+# Monocular Pseudo-Depth as a Class-Selective Cue for Greenhouse Scene Segmentation on an Edge Device
 
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.9-EE4C2C)](https://pytorch.org/)
 [![TensorRT](https://img.shields.io/badge/TensorRT-10.7%20FP16-76B900)](https://developer.nvidia.com/tensorrt)
 [![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
 
-Code and edge-deployment benchmarks for:
-
-> **Monocular pseudo-depth as a class-selective cue for greenhouse scene segmentation on an edge device**  
-> *Information Processing in Agriculture* (Revision 2)
+Code and edge-deployment benchmarks for our paper in *Information Processing in Agriculture* (2026).
 
 <p align="center">
-  <img src="docs/assets/fig_setup.jpg" width="95%" alt="ChamDog quadruped robot and vertical-cultivation Korean melon greenhouse setup"/>
+  <img src="docs/assets/fig_setup.jpg" width="95%" alt="ChamDog quadruped robot and greenhouse environment"/>
+  <br/>
+  <em><b>Fig. 1.</b> Experimental setup and environment. (a) ChamDog quadruped robot operating between crop rows. (b) Vertical-cultivation Korean melon (chamoe) greenhouse aisle with pillars, floor-level heating pipes and bright floor covering. (c–e) Same aisle captured by (c) the Neo drone, (d) ChamDog's body camera (segmentation dataset), and (e) the ZED 2i stereo camera on ChamDog (cross-camera test set).</em>
 </p>
 
 ## Overview
 
-This repository evaluates monocular depth estimation (MDE) as an auxiliary geometric input for 8-class semantic segmentation in a vertical-cultivation Korean melon (chamoe) greenhouse, targeting onboard perception for a quadruped robot (**ChamDog**, NVIDIA Jetson AGX Orin 64 GB).
+This repository evaluates monocular depth estimation (MDE) as an auxiliary geometric cue for 8-class semantic segmentation in a vertical-cultivation Korean melon (chamoe) greenhouse, targeting onboard perception for a quadruped robot (**ChamDog**, NVIDIA Jetson AGX Orin 64 GB).
 
-Across 4 compact backbones and 3 fusion strategies (aisle-based 2-fold split, 10 seeds per fold), pseudo-depth improved **Pillar IoU** in all 12 fusion models by **+1.06 to +5.88 pp** (mean **+3.39 pp**; Boundary IoU up to **+10.26 pp**), while overall mIoU changed by −0.01 to +1.83 pp. Ten attribution controls and comparisons with ESANet-adapted and CMX-adapted indicate that the gain comes from image-aligned relative depth rather than extra encoder capacity or a specific gating block. On 48 frames from an unseen **ZED 2i** camera on ChamDog, all 12 models improved Pillar IoU by **+3.96 to +12.99 pp** (mean **+8.16 pp**). End-to-end **TensorRT 10.7 FP16** profiling on the Jetson AGX Orin shows that depth generation (DA3-Metric, ~54.6 ms) accounts for ~84% of latency (**14.73–15.75 FPS** vs **169–199 FPS** RGB-only); lighter MDEs (**DA-V2 Small**, **ZipDepth**) raise full-pipeline speed **2.7–6.6×** (**36–93 FPS**) while retaining **35–56%** of the Pillar gain.
+Across 4 compact backbones and 3 fusion strategies (aisle-based 2-fold split, 10 seeds per fold), pseudo-depth improved **Pillar IoU** in all 12 fusion models by **+1.06 to +5.88 pp** (mean **+3.39 pp**; Pillar Boundary IoU up to **+10.26 pp**), while overall mIoU changed by −0.01 to +1.83 pp. Ten attribution controls and comparisons with **ESANet-adapted** and **CMX-adapted** indicate that the gain comes from image-aligned relative depth rather than added encoder capacity or a specific gating block. On 48 frames from an unseen **ZED 2i** camera on ChamDog, all 12 models improved Pillar IoU by **+3.96 to +12.99 pp** (mean **+8.16 pp**). End-to-end **TensorRT 10.7 FP16** profiling on the Jetson AGX Orin shows that depth generation (DA3-Metric, ~54.6 ms) accounts for ~84% of latency (**14.73–15.75 FPS** vs **169–199 FPS** RGB-only); lighter MDEs (**DA-V2 Small**, **ZipDepth**) raise full-pipeline speed **2.7–6.6×** (**36–93 FPS**) while retaining **35–56%** of the Pillar gain.
 
 ---
 
 ## Architecture & Methods
 
-Implemented as a Python package (`chamnet`) on top of an unmodified `mmsegmentation` 1.2.2, supporting 4 backbone–decoder families (`ResNet-18 + UPerHead`, `MiT-B0 + SegFormerHead`, `MSCAN-T + LightHamHead`, `ConvNeXt-Atto + UPerHead`) and 4 fusion strategies:
+Implemented as a Python package (`chamnet`) on top of an unmodified `mmsegmentation` 1.2.2, supporting 4 backbone–decoder configurations (`ResNet-18 + UPerHead`, `MiT-B0 + SegFormerHead`, `MSCAN-T + LightHamHead`, `ConvNeXt-Atto + UPerHead`) and 4 segmentation strategies:
 
 <p align="center">
-  <img src="docs/assets/fig_architecture.png" width="92%" alt="Pseudo-depth fusion architectures: EF, SD, HD and CrossModalFusion"/>
+  <img src="docs/assets/fig_architecture.png" width="92%" alt="Network architecture and pseudo-depth fusion strategies"/>
+  <br/>
+  <em><b>Fig. 2.</b> Network architecture and pseudo-depth fusion strategies. (a) RGB-only baseline (BL), early fusion (EF), soft dual (SD) and hard dual (HD). (b) Cross-modal fusion (CMF) block at stage k. (c) Four-stage depth-gated RGB encoder (H/4 to H/32) before multiscale decoding.</em>
 </p>
 
-| ID | Input | Description |
-|---|---|---|
-| **BL** | RGB (3ch) | RGB-only baseline. |
-| **EF** | RGB + D (4ch) | Early fusion: stem convolution widened to 4 channels, 4th channel initialized from the mean of pretrained RGB weights (+288 to +1,568 params). |
-| **SD** | RGB + D (4ch) | Shallow dual-stream: 4-stage depthwise-separable depth encoder fused into each RGB stage via `CrossModalFusion` (channel-gated residual addition). |
-| **HD** | RGB + D (4ch) | Heavy dual-stream: full 1-channel pretrained second backbone fused via `CrossModalFusion` at all 4 stages. |
-
-**Controls included in `chamnet`:** `nogate` (removes channel gating), `bigate` (bidirectional multiplicative gating), `rgb` (3-channel RGB fed to the depth encoder to control for capacity), and `shuffled` (per-image spatial permutation of depth across train/val/test).
+| ID | Strategy | Input | Description |
+|---|---|---|---|
+| **BL** | Baseline | RGB (3ch) | RGB-only baseline. |
+| **EF** | Early fusion | RGB + D (4ch) | Stem convolution widened to 4 channels, with the 4th channel initialized from the mean of pretrained RGB weights (+288 to +1,568 params). |
+| **SD** | Soft dual | RGB + D (4ch) | Lightweight 4-stage depthwise-separable depth encoder fused into each RGB stage via the **cross-modal fusion (CMF)** block (`CrossModalFusion`). |
+| **HD** | Hard dual | RGB + D (4ch) | Full 1-channel pretrained second backbone fused into each RGB stage via **CMF**. |
 
 ---
 
-## Key Results (Final Aisle-Split 2-Fold × 10-Seed Evaluation)
+## Key Results (Aisle-Split 2-Fold × 10-Seed Evaluation)
 
 ### 1. Test-Aisle Segmentation Performance (Table 3)
 
-Two-fold mean over 10 training seeds per fold, with 95% paired cluster bootstrap CIs (pp over BL):
+Two-fold mean over 10 training seeds per fold, with 95% paired cluster bootstrap CIs (pp over BL). Pillar Boundary IoU is evaluated with a strict 0.5% image-diagonal boundary band.
 
 | Backbone | Strategy | Params (M) | Pillar IoU | Pillar Boundary IoU | mIoU |
 |---|---|---:|---:|---:|---:|
@@ -66,19 +65,25 @@ Two-fold mean over 10 training seeds per fold, with 95% paired cluster bootstrap
 | | SD | 11.32 | +3.81 [2.14, 5.76] | +6.45 [4.54, 8.65] | +0.70 [0.16, 1.38] |
 | | HD | 14.62 | +4.24 [3.17, 6.12] | +7.59 [6.05, 9.37] | +1.06 [0.53, 1.70] |
 
-### 2. Attribution Controls & Published Designs (Tables 6 & 7)
+### 2. Input Controls, Alternative Depth Generators & Published Fusion Designs (Tables 6 & 7)
 
-Pillar IoU gain over BL (pp) on ResNet-18 and MiT-B0:
+Pillar IoU gain over BL (pp, with 95% CIs) for HD variants on ResNet-18 and MiT-B0:
 
-| Condition (HD unless noted) | ResNet-18 (Δ over BL) | MiT-B0 (Δ over BL) | Finding |
-|---|---:|---:|---|
-| **Pseudo-depth (DA3-Metric, HD)** | **+3.33** [1.46, 5.00] | **+5.88** [3.75, 8.83] | Reference dual-stream fusion |
-| RGB image / Grayscale RGB | +0.04 / −0.76 | +0.33 / +0.23 | Capacity & brightness alone do not help |
-| Shuffled depth / Another image's depth | −0.31 / −1.35 | +0.58 / −1.94 | Spatial alignment is required |
-| Depth edges / Smoothed depth | +1.76 / +2.50 | +3.08 / +3.35 | Partial recovery |
-| **Depth rank (ordinal only)** | **+3.21** [1.59, 4.82] | **+5.70** [4.21, 7.84] | Relative depth order captures ~97% of the gain |
-| Without gate (`nogate`) | +3.45 [1.62, 5.21] | +5.95 [3.98, 9.15] | Gain does not hinge on the gating block |
-| **ESANet-adapted** / **CMX-adapted** | +3.35 (vs HD: +0.02) | +5.92 (vs HD: +0.05) | Matches published RGB-D fusion designs |
+| Input to depth encoder / Fusion design | ResNet-18 (Gain over BL) | MiT-B0 (Gain over BL) |
+|---|---:|---:|
+| **Pseudo-depth, DA3-Metric (HD)** | **+3.33** [1.46, 5.00] | **+5.88** [3.75, 8.83] |
+| RGB image | +0.04 [−0.71, 0.73] | +0.33 [−0.48, 1.16] |
+| Grayscale RGB | −0.76 [−1.73, 0.18] | +0.23 [−0.77, 1.27] |
+| Shuffled depth | −0.31 [−0.98, 0.43] | +0.58 [−0.17, 1.68] |
+| Depth of another image | −1.35 [−3.11, −0.45] | −1.94 [−3.78, −0.81] |
+| Depth edges | +1.76 [0.65, 2.72] | +3.08 [1.79, 4.82] |
+| Smoothed depth | +2.50 [1.11, 4.04] | +3.35 [1.04, 6.26] |
+| **Depth rank** | **+3.21** [1.59, 4.82] | **+5.70** [4.21, 7.84] |
+| Pseudo-depth, Depth Pro | +3.12 [1.48, 4.63] | +4.90 [2.98, 7.68] |
+| Pseudo-depth, Metric3D v2 | +2.76 [1.37, 4.35] | +4.11 [2.14, 7.62] |
+| Pseudo-depth, DA3-Metric, without gate | +3.45 [1.62, 5.21] | +5.95 [3.98, 9.15] |
+| **ESANet-adapted** (Table 7) | +3.35 [1.17, 4.86] | — |
+| **CMX-adapted** (Table 7) | — | +5.92 [4.03, 8.63] |
 
 ### 3. Cross-Camera Transfer on the Robot (ZED 2i, Table 10)
 
@@ -93,7 +98,7 @@ Pillar IoU gain over BL (pp) on ResNet-18 and MiT-B0:
 
 Measured on **NVIDIA Jetson AGX Orin 64 GB** (MAXN, fixed clocks, **TensorRT 10.7 FP16**, batch size 1, 600 s sustained run). On ChamDog's unit (Table 11), BL ran at **169–199 FPS** and DA3-Metric fusion pipelines at **14.73–15.75 FPS** (DA3-Metric alone: 54.45–54.74 ms). Comparing lighter MDEs on a separate Orin unit with DA3-Metric re-measured as the reference (Table 12):
 
-| Backbone | MDE Generator | MDE Params | MDE Input | Pillar IoU (Δ over BL) | Full Pipeline (FPS) | Speedup |
+| Backbone | MDE model | MDE Params | MDE Input | Pillar IoU (Gain over BL) | Full Pipeline (FPS) | Speedup |
 |---|---|---:|---|---:|---:|---:|
 | **ResNet-18 HD** | DA3-Metric | 334 M | 672 × 378 | +3.33 [1.46, 5.00] | 14.11 | 1.0× |
 | | DA-V2 Small | 24.8 M | 924 × 518 | +1.65 [0.25, 2.40] | 39.84 | 2.8× |
@@ -104,20 +109,22 @@ Measured on **NVIDIA Jetson AGX Orin 64 GB** (MAXN, fixed clocks, **TensorRT 10.
 | | DA-V2 Small | 24.8 M | 672 × 378 | +2.69 [0.58, 4.79] | 52.47 | 3.9× |
 | | ZipDepth | 6.1 M | 672 × 384 | +3.09 [1.09, 6.06] | **74.71** | **5.5×** |
 
-TensorRT FP16 conversion accuracy drift vs PyTorch FP32 was `< 0.013 pp` Pillar IoU and `< 0.004 pp` mIoU across 16 aisle-split segmentation engines (`deploy/tensorrt/`).
+TensorRT FP16 accuracy drift vs PyTorch FP32 was `< 0.013 pp` Pillar IoU and `< 0.004 pp` mIoU across 16 aisle-split segmentation engines (`deploy/tensorrt/`).
 
 ---
 
 ## Qualitative Results
 
-**Held-out test aisles (ResNet-18 BL vs HD):**
 <p align="center">
   <img src="docs/assets/fig_qualitative_test.jpg" width="95%" alt="Qualitative comparison on held-out test aisles"/>
+  <br/>
+  <em><b>Fig. 3.</b> ResNet-18 BL vs HD on held-out test aisles (Fold 1: seed 36; Fold 2: seed 33). (a, b) Top HD − BL Pillar IoU gains; (c) median gain; (d, e) narrow-pillar cases where HD did not improve. Columns: RGB with crop box, GT / BL / HD crops, Pillar error map, and pseudo-depth (blue = near, red = far).</em>
 </p>
 
-**On-robot ZED 2i cross-camera test set (ResNet-18 BL vs HD):**
 <p align="center">
   <img src="docs/assets/fig_robot_camera.jpg" width="95%" alt="Qualitative comparison on ZED 2i robot camera"/>
+  <br/>
+  <em><b>Fig. 4.</b> ResNet-18 BL vs HD on the ZED 2i robot-camera test set (Fold 1: seed 36; Fold 2: seed 33), showing median-gain frames for (a) Fold 2 test aisles, (b) Fold 2 training aisles, and (c) Fold 1 training aisles.</em>
 </p>
 
 ---
@@ -135,14 +142,14 @@ CLI usage (works without the private dataset via `chamnet smoke`, which generate
 
 ```bash
 chamnet smoke                                    # end-to-end synthetic pipeline check
-chamnet list                                     # list all method x backbone x ablation combinations
+chamnet list                                     # list all method x backbone x control combinations
 chamnet export-config --method hd --backbone resnet18 -o hd.py
 chamnet train  --method hd --backbone resnet18 --data <root> --out runs/hd
 chamnet test   --method hd --backbone resnet18 --data <root> --checkpoint <file>
 chamnet sweep  --methods bl,hd --backbones resnet18 --seeds 31-40 --data <root> --out runs/sweep
 ```
 
-See `docs/DATA_FORMAT.md` for dataset layout details and `deploy/tensorrt/README.md` for ONNX/TensorRT FP16 edge deployment.
+In the CLI, `--ablation` selects the built-in controls (`nogate` for without gate, `rgb` for RGB image, `shuffled` for shuffled depth). See `docs/DATA_FORMAT.md` for dataset layout details and `deploy/tensorrt/README.md` for ONNX/TensorRT FP16 edge deployment.
 
 ---
 
@@ -153,8 +160,8 @@ chamnet/
   cli.py                     CLI entry point (train | test | sweep | export-config | smoke | list)
   config/                    Config builder, backbone specs, combination matrix, recipe schema
   models/
-    fusion.py                CrossModalFusion, BiGateGating, shallow DepthBranch
-    backbones/               Early fusion, SD, HD and control variants (ResNet-18, MiT-B0, MSCAN-T, ConvNeXt-Atto)
+    fusion.py                Cross-modal fusion (CMF) block & lightweight DepthBranch
+    backbones/               Early fusion (EF), soft dual (SD), hard dual (HD) & control variants
     depth_pretrain.py        1-channel stem weight averaging from ImageNet RGB checkpoints
     data_preprocessor.py     4-channel BGR->RGB fix over upstream SegDataPreProcessor
   datasets/                  8-class greenhouse dataset & depth/augmentation transforms
