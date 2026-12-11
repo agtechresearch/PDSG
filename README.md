@@ -25,7 +25,7 @@ Across 4 compact backbones and 3 fusion strategies (aisle-based 2-fold split, 10
 |---|---|---|
 | Core `chamnet` package (BL, EF, SD, HD + CMF, 4 backbones) | **Included & tested** | Standalone package on unmodified `mmsegmentation` 1.2.2 (`chamnet smoke`, `pytest`) |
 | Built-in controls (`nogate`, `rgb`, `shuffled`, legacy `bigate`) | **Included & tested** | 36-combination grid verified against `v1.0.0` configs (`tests/fixtures/paper/`) |
-| ONNX export & TensorRT FP16 GPU benchmark harness | **Included** (`deploy/tensorrt/`) | Static 512 × 512 ONNX export, `trtexec` FP16 build, logit check, GPU kernel timing |
+| ONNX export & TensorRT FP16 GPU benchmark harness | **Included** (`deploy/tensorrt/`) | Static 512 × 512 ONNX export, `trt.Builder` FP16 build, logit check, GPU kernel timing |
 | `v1.0.0` verification & ResNet-18 seed-37 checkpoints | **Archived** (`docs/`, `verification/`) | Single-split baseline (318/91/45, seed 37); see top notice in `docs/MODEL_ZOO.md` |
 | Extended R2 paper experiments | **Paper results only** | 2-fold aisle split, 7 additional Table 6 controls, ESANet/CMX, Boundary IoU, ZED 2i, Orin 600 s host-to-host & DA-V2 Small / ZipDepth runs (conducted in the private research fork) |
 
@@ -44,7 +44,7 @@ Implemented as a Python package (`chamnet`) on top of an unmodified `mmsegmentat
 | ID | Strategy | Input | Description |
 |---|---|---|---|
 | **BL** | Baseline | RGB (3ch) | RGB-only baseline. |
-| **EF** | Early fusion | RGB + D (4ch) | Stem convolution widened to 4 channels, with the 4th channel initialized from the mean of pretrained RGB weights (+288 to +1,568 params). |
+| **EF** | Early fusion | RGB + D (4ch) | Stem convolution widened to 4 channels, with the 4th channel initialized from the mean of pretrained RGB weights (+144 to +1,568 params). |
 | **SD** | Soft dual | RGB + D (4ch) | Lightweight 4-stage depthwise-separable depth encoder fused into each RGB stage via the **cross-modal fusion (CMF)** block (`CrossModalFusion`). |
 | **HD** | Hard dual | RGB + D (4ch) | Full 1-channel pretrained second backbone fused into each RGB stage via **CMF**. |
 
@@ -52,11 +52,38 @@ Implemented as a Python package (`chamnet`) on top of an unmodified `mmsegmentat
 
 ## Key Results (Aisle-Split 2-Fold × 10-Seed Evaluation)
 
-### 1. Test-Aisle Segmentation Performance (Table 3)
+### Segmentation & Cross-Camera Summary
 
-Two-fold mean over 10 training seeds per fold, with 95% paired cluster bootstrap CIs (pp over BL). Pillar Boundary IoU is evaluated with a strict 0.5% image-diagonal boundary band.
+Point estimates averaged over 2 folds × 10 seeds per fold (Pillar Boundary IoU uses a strict 0.5% image-diagonal band):
 
-| Backbone | Strategy | Params (M) | Pillar IoU | Pillar Boundary IoU | mIoU |
+| Backbone | BL Pillar IoU | Test-Aisle Pillar Δ (HD) | Test-Aisle Boundary Δ (HD) | Test-Aisle mIoU Δ (HD) | ZED 2i Pillar Δ (Best) |
+|---|---:|---:|---:|---:|---:|
+| **ResNet-18** | 77.47% | +3.33 pp | +6.31 pp | +1.33 pp | +9.52 pp (HD) |
+| **MiT-B0** | 74.25% | **+5.88 pp** | **+10.26 pp** | **+1.83 pp** | **+12.99 pp** (EF) |
+| **MSCAN-T** | 78.60% | +2.74 pp | +6.63 pp | +0.62 pp | +5.87 pp (EF) |
+| **ConvNeXt-Atto** | 77.47% | +4.24 pp | +7.59 pp | +1.06 pp | +10.04 pp (SD) |
+
+**Attribution (ResNet-18 / MiT-B0):** Placebo controls (`RGB image`, `Grayscale RGB`, `Shuffled depth`, `Depth of another image`) yielded **−1.94 to +0.58 pp**, whereas ordinal **`Depth rank`** alone retained **~97%** of the HD gain (**+3.21 / +5.70 pp**). Removing the CMF gate (`+3.45 / +5.95 pp`) or replacing CMF with **`ESANet-adapted`** (`+3.35 pp`) / **`CMX-adapted`** (`+5.92 pp`) differed from HD by **≤ 0.05 pp**.
+
+### Edge Speed–Accuracy Trade-Off on Jetson AGX Orin 64 GB
+
+TensorRT 10.7 FP16, batch size 1, 600 s sustained full-pipeline runs (host RGB → host class map; FP16 accuracy drift `< 0.013 pp` Pillar IoU across 16 aisle-split engines):
+
+| Pipeline | MDE Params | ResNet-18 (FPS / Pillar Δ) | MiT-B0 (FPS / Pillar Δ) | Retained Gain |
+|---|---:|---:|---:|---:|
+| **BL (RGB-only)** *(ChamDog Orin)* | — | 198.6 FPS / 77.47% | 169.0 FPS / 74.25% | — |
+| **HD + DA3-Metric** *(reference)* | 334 M | 14.1 FPS / **+3.33 pp** | 13.6 FPS / **+5.88 pp** | 100% |
+| **HD + DA-V2 Small** *(924 / 672 px)* | 24.8 M | 39.8–60.7 FPS / +1.65–1.17 pp | 36.0–52.5 FPS / +3.29–2.69 pp | 35–56% |
+| **HD + ZipDepth** *(672 × 384)* | 6.1 M | **92.6 FPS** / +1.35 pp | **74.7 FPS** / +3.09 pp | 41–53% |
+
+*(On ChamDog's Orin unit in Table 11, DA3-Metric fusion pipelines ran at 14.73–15.75 FPS; DA3-Metric was re-measured on the comparison Orin unit at 13.55–14.11 FPS as the Table 12 reference. Reference ONNX export, TensorRT FP16 engine-build, logit-validation, and GPU-side timing scripts are in [`deploy/tensorrt/`](deploy/tensorrt/README.md).)*
+
+<details>
+<summary><b>Full paper tables with 95% paired cluster bootstrap CIs (Tables 3, 6, 7, 10, 12)</b></summary>
+
+#### Table 3 — Test-Aisle Segmentation (4 Backbones × 4 Strategies)
+
+| Backbone | Strategy | Params (M) | Pillar IoU (BL % / Δ pp [95% CI]) | Pillar Boundary IoU | mIoU |
 |---|---|---:|---:|---:|---:|
 | **ResNet-18** | BL | 13.73 | 77.47% | 48.08% | 82.32% |
 | | EF | 13.73 | +2.57 [1.60, 3.51] | +4.42 [2.88, 5.69] | +0.57 [0.27, 0.83] |
@@ -75,40 +102,36 @@ Two-fold mean over 10 training seeds per fold, with 95% paired cluster bootstrap
 | | SD | 11.32 | +3.81 [2.14, 5.76] | +6.45 [4.54, 8.65] | +0.70 [0.16, 1.38] |
 | | HD | 14.62 | +4.24 [3.17, 6.12] | +7.59 [6.05, 9.37] | +1.06 [0.53, 1.70] |
 
-### 2. Input Controls, Alternative Depth Generators & Published Fusion Designs (Tables 6 & 7)
+#### Tables 6 & 7 — Attribution Controls, Alternative MDEs & Published Designs
 
-Pillar IoU gain over BL (pp, with 95% CIs) for HD variants on ResNet-18 and MiT-B0:
+| Group | Condition (HD unless noted) | ResNet-18 (Δ over BL, pp) | MiT-B0 (Δ over BL, pp) |
+|---|---|---:|---:|
+| Reference | **Pseudo-depth, DA3-Metric (HD)** | **+3.33** [1.46, 5.00] | **+5.88** [3.75, 8.83] |
+| Placebo controls | RGB image | +0.04 [−0.71, 0.73] | +0.33 [−0.48, 1.16] |
+| | Grayscale RGB | −0.76 [−1.73, 0.18] | +0.23 [−0.77, 1.27] |
+| | Shuffled depth | −0.31 [−0.98, 0.43] | +0.58 [−0.17, 1.68] |
+| | Depth of another image | −1.35 [−3.11, −0.45] | −1.94 [−3.78, −0.81] |
+| Depth structure | Depth edges | +1.76 [0.65, 2.72] | +3.08 [1.79, 4.82] |
+| | Smoothed depth | +2.50 [1.11, 4.04] | +3.35 [1.04, 6.26] |
+| | **Depth rank** | **+3.21** [1.59, 4.82] | **+5.70** [4.21, 7.84] |
+| Other MDEs | Pseudo-depth, Depth Pro | +3.12 [1.48, 4.63] | +4.90 [2.98, 7.68] |
+| | Pseudo-depth, Metric3D v2 | +2.76 [1.37, 4.35] | +4.11 [2.14, 7.62] |
+| Fusion design | Pseudo-depth, DA3-Metric, without gate | +3.45 [1.62, 5.21] | +5.95 [3.98, 9.15] |
+| | **ESANet-adapted** (Table 7) | +3.35 [1.17, 4.86] | — |
+| | **CMX-adapted** (Table 7) | — | +5.92 [4.03, 8.63] |
 
-| Input to depth encoder / Fusion design | ResNet-18 (Gain over BL) | MiT-B0 (Gain over BL) |
-|---|---:|---:|
-| **Pseudo-depth, DA3-Metric (HD)** | **+3.33** [1.46, 5.00] | **+5.88** [3.75, 8.83] |
-| RGB image | +0.04 [−0.71, 0.73] | +0.33 [−0.48, 1.16] |
-| Grayscale RGB | −0.76 [−1.73, 0.18] | +0.23 [−0.77, 1.27] |
-| Shuffled depth | −0.31 [−0.98, 0.43] | +0.58 [−0.17, 1.68] |
-| Depth of another image | −1.35 [−3.11, −0.45] | −1.94 [−3.78, −0.81] |
-| Depth edges | +1.76 [0.65, 2.72] | +3.08 [1.79, 4.82] |
-| Smoothed depth | +2.50 [1.11, 4.04] | +3.35 [1.04, 6.26] |
-| **Depth rank** | **+3.21** [1.59, 4.82] | **+5.70** [4.21, 7.84] |
-| Pseudo-depth, Depth Pro | +3.12 [1.48, 4.63] | +4.90 [2.98, 7.68] |
-| Pseudo-depth, Metric3D v2 | +2.76 [1.37, 4.35] | +4.11 [2.14, 7.62] |
-| Pseudo-depth, DA3-Metric, without gate | +3.45 [1.62, 5.21] | +5.95 [3.98, 9.15] |
-| **ESANet-adapted** (Table 7) | +3.35 [1.17, 4.86] | — |
-| **CMX-adapted** (Table 7) | — | +5.92 [4.03, 8.63] |
+#### Table 10 — Cross-Camera Transfer on ChamDog (ZED 2i, 48 Frames)
 
-### 3. Cross-Camera Transfer on the Robot (ZED 2i, Table 10)
-
-| Backbone | BL Pillar IoU (%) | EF (Δ pp) | SD (Δ pp) | HD (Δ pp) |
+| Backbone | BL Pillar IoU (%) | EF (Δ pp [95% CI]) | SD (Δ pp [95% CI]) | HD (Δ pp [95% CI]) |
 |---|---:|---:|---:|---:|
 | ResNet-18 | 54.10 | +5.78 [3.66, 8.82] | +7.19 [4.96, 9.94] | +9.52 [7.31, 12.72] |
 | MiT-B0 | 54.38 | +12.99 [6.20, 17.69] | +9.26 [3.03, 13.93] | +12.83 [6.25, 17.51] |
 | MSCAN-T | 55.52 | +5.87 [3.61, 8.48] | +3.96 [0.19, 7.80] | +4.78 [1.53, 8.63] |
 | ConvNeXt-Atto | 54.49 | +8.87 [7.05, 11.00] | +10.04 [7.17, 12.32] | +6.87 [3.73, 11.13] |
 
-### 4. Edge Inference on Jetson AGX Orin (Tables 11, 12 & A.6)
+#### Table 12 — Lightweight MDE Comparison on Jetson AGX Orin 64 GB
 
-Measured on **NVIDIA Jetson AGX Orin 64 GB** (MAXN, fixed clocks, **TensorRT 10.7 FP16**, batch size 1, 600 s sustained run). On ChamDog's unit (Table 11), BL ran at **169–199 FPS** and DA3-Metric fusion pipelines at **14.73–15.75 FPS** (DA3-Metric alone: 54.45–54.74 ms). Comparing lighter MDEs on a separate Orin unit with DA3-Metric re-measured as the reference (Table 12):
-
-| Backbone | MDE model | MDE Params | MDE Input | Pillar IoU (Gain over BL) | Full Pipeline (FPS) | Speedup |
+| Backbone | MDE model | MDE Params | MDE Input | Pillar IoU (Δ over BL, pp) | Full Pipeline (FPS) | Speedup |
 |---|---|---:|---|---:|---:|---:|
 | **ResNet-18 HD** | DA3-Metric | 334 M | 672 × 378 | +3.33 [1.46, 5.00] | 14.11 | 1.0× |
 | | DA-V2 Small | 24.8 M | 924 × 518 | +1.65 [0.25, 2.40] | 39.84 | 2.8× |
@@ -119,7 +142,7 @@ Measured on **NVIDIA Jetson AGX Orin 64 GB** (MAXN, fixed clocks, **TensorRT 10.
 | | DA-V2 Small | 24.8 M | 672 × 378 | +2.69 [0.58, 4.79] | 52.47 | 3.9× |
 | | ZipDepth | 6.1 M | 672 × 384 | +3.09 [1.09, 6.06] | **74.71** | **5.5×** |
 
-TensorRT FP16 accuracy drift vs PyTorch FP32 was `< 0.013 pp` Pillar IoU and `< 0.004 pp` mIoU across 16 aisle-split segmentation engines. Reference ONNX export, TensorRT FP16 engine-build, logit-validation, and GPU-side timing scripts are provided in [`deploy/tensorrt/`](deploy/tensorrt/README.md).
+</details>
 
 ---
 

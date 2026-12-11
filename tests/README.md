@@ -19,5 +19,6 @@ pytest tests/test_language_policy.py # English-only prose & verbatim-port check
 | `test_data_preprocessor.py` | 4-channel `BGR -> RGB` fix in `ChamNetSegDataPreProcessor` |
 | `test_fusion.py`, `test_combos.py`, `test_schema.py`, `test_registry.py` | Module forward passes, valid combination matrix, recipe schema, and registry wiring |
 | `test_smoke.py`, `test_cli.py`, `test_sweep.py`, `test_transforms.py`, `test_hook.py` | Synthetic dataset end-to-end training/test/sweep, CLI commands, transforms, and `IterLoggerHook` |
+| `test_augmentation_recipe_sync.py`, `test_retrain_artifact.py`, `test_select_seed.py` | Augmentation/recipe sync, retrain artifact verification, and validation-only representative seed selection |
 | `test_language_policy.py` | Ensures all new prose is English while the nine verbatim-ported modules remain untouched |
 | [`fixtures/`](fixtures/README.md) | Frozen reference config fixtures |
