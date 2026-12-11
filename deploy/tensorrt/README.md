@@ -19,10 +19,10 @@ Reference scripts for static ONNX export, TensorRT FP16 engine compilation, FP32
 
 ## Usage
 
-Run from the repository root (`PYTHONPATH=.`) inside an environment with `torch`, `onnx`, and `tensorrt`:
+Run from the repository root (`PYTHONPATH=.`) inside a CUDA environment with `torch`, `onnx`, and `tensorrt` (`export_models.py` also requires `mmengine`, `mmsegmentation`, and the dataset/checkpoint directory):
 
 ```bash
-python -m deploy.tensorrt.export_models --manifest deploy/tensorrt/model_manifest.example.json --checkpoint-root <run_dir> --output-root <out>
+python -m deploy.tensorrt.export_models --manifest deploy/tensorrt/model_manifest.example.json --checkpoint-root <seed_dir> --output-root <out>
 python -m deploy.tensorrt.build_engines --manifest deploy/tensorrt/model_manifest.example.json --onnx-dir <out>/onnx --engine-dir <out>/engines
 python -m deploy.tensorrt.validate_engines --manifest deploy/tensorrt/model_manifest.example.json --engine-dir <out>/engines --reference-dir <out>/references --save <out>/validation.json
 python -m deploy.tensorrt.benchmark_device --manifest deploy/tensorrt/model_manifest.example.json --engine-dir <out>/engines --da3-engine <da3.engine> --save-dir <out>/bench --device-label jetson_orin
